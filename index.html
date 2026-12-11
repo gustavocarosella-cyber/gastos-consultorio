@@ -18,7 +18,7 @@
       document.documentElement.dataset.tema = oscuro ? 'oscuro' : 'claro';
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 
@@ -102,6 +102,10 @@
           </div>
           <span class="filtro-total" id="filtro-total"></span>
           <span class="flex"></span>
+          <div class="letra solo-movil" role="group" aria-label="Tamaño de letra del listado">
+            <button type="button" class="btn chico" data-letra="-1" aria-label="Letra más chica">A−</button>
+            <button type="button" class="btn chico" data-letra="1" aria-label="Letra más grande">A+</button>
+          </div>
           <label class="orden">Ordenar
             <select id="orden">
               <option value="carga">Como se cargó</option>
@@ -205,6 +209,6 @@
   </dialog>
 
   <div class="toast" id="toast" hidden></div>
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

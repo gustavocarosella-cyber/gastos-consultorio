@@ -1,5 +1,5 @@
 // Gastos del consultorio — PWA v1
-const VERSION = '3'; // subir junto con ?v= de index.html y CACHE de sw.js
+const VERSION = '4'; // subir junto con ?v= de index.html y CACHE de sw.js
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { excelMes, excelTodo } from './exportar.js';
@@ -270,6 +270,25 @@ function itemHTML(g) {
     <div class="monto">${fmt(Number(g.monto))}${usd}</div>
   </div>`;
 }
+
+// Tamaño de letra del listado (celular): A− / A+, se recuerda en este equipo
+const LETRAS = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5];
+function aplicarLetra() {
+  const z = Number(localStorage.getItem('letraLista')) || 1;
+  for (const id of ['#lista', '#buscar-lista']) $(id).style.zoom = z === 1 ? '' : z;
+  $('[data-letra="-1"]').disabled = z <= LETRAS[0];
+  $('[data-letra="1"]').disabled = z >= LETRAS.at(-1);
+}
+for (const b of $$('[data-letra]')) {
+  b.addEventListener('click', () => {
+    const z = Number(localStorage.getItem('letraLista')) || 1;
+    let i = LETRAS.indexOf(z); if (i < 0) i = 2;
+    i = Math.max(0, Math.min(LETRAS.length - 1, i + Number(b.dataset.letra)));
+    localStorage.setItem('letraLista', String(LETRAS[i]));
+    aplicarLetra();
+  });
+}
+aplicarLetra();
 
 // Filtro y orden (se recuerdan en este equipo)
 $('#seg-filtro').addEventListener('click', (e) => {

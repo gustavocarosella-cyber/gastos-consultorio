@@ -222,3 +222,15 @@ label.orden select { width: auto; padding: 6px 8px; font-size: 14px; }
 /* v3: dólar oficial */
 .cot-info { font-size: 12px; color: var(--gris); }
 button.link { background: none; border: 0; padding: 0; color: var(--azul); text-decoration: underline; font: inherit; cursor: pointer; }
+
+/* v4: tamaño de letra del listado (solo celular) */
+.letra { display: inline-flex; gap: 4px; }
+.letra .btn { min-width: 40px; font-weight: 700; }
+@media (min-width: 601px) { .solo-movil { display: none !important; } }
+@media (max-width: 480px) {
+  /* En celular: arriba quién pagó y el monto, abajo el detalle a todo el ancho */
+  .item { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; }
+  .item .quien { grid-row: 1; grid-column: 1; justify-self: start; }
+  .item .monto { grid-row: 1; grid-column: 2; justify-self: end; }
+  .item .info { grid-row: 2; grid-column: 1 / -1; }
+}
