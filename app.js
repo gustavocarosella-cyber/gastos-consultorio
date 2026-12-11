@@ -1,5 +1,5 @@
 // Gastos del consultorio — PWA v1
-const VERSION = '1'; // subir junto con ?v= de index.html y CACHE de sw.js
+const VERSION = '2'; // subir junto con ?v= de index.html y CACHE de sw.js
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { excelMes, excelTodo } from './exportar.js';
@@ -12,7 +12,6 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio',
   'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const NOMBRE = { gustavo: 'Gustavo', gabriel: 'Gabriel' };
-const OTRO = { gustavo: 'gabriel', gabriel: 'gustavo' };
 const pesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const numero = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const fmt = (n) => pesos.format(n || 0);
@@ -89,13 +88,17 @@ const estado = {
   gastos: [],
   mes: null,         // fila de "meses"
   socios: [],
-  yo: null,          // { user_id, nombre }
+  yo: null,          // { user_id, nombre, editor }
+  editor: false,     // puede cargar y modificar (Gustavo); el otro solo ve
+  adjuntos: [],      // comprobantes del mes (de los gastos y del saldado)
+  filtro: localStorage.getItem('filtro') || 'todos',
+  orden: localStorage.getItem('orden') || 'carga',
   todos: null,       // cache de todos los gastos (historial y buscar)
 };
 
 // ---------------------------------------------------------------- sesión
 function mostrar(vista) {
-  for (const v of ['login', 'quien', 'sin-permiso', 'app']) $(`#vista-${v}`).hidden = v !== vista;
+  for (const v of ['login', 'sin-permiso', 'app']) $(`#vista-${v}`).hidden = v !== vista;
 }
 
 $('#form-login').addEventListener('submit', async (e) => {
@@ -117,30 +120,22 @@ sb.auth.onAuthStateChange((_ev, sesion) => {
 
 async function entrar() {
   const { data: { user } } = await sb.auth.getUser();
-  const { data, error } = await sb.from('socios').select('user_id, nombre');
+  const { data, error } = await sb.from('socios').select('user_id, nombre, editor');
   if (error) return fallo(error, 'entrar');
   estado.socios = data;
   estado.yo = data.find((s) => s.user_id === user.id) || null;
-  if (!estado.yo) { mostrar('sin-permiso'); return; }
-  if (!estado.yo.nombre) { mostrar('quien'); return; }
+  if (!estado.yo || !estado.yo.nombre) { mostrar('sin-permiso'); return; }
   arrancarApp();
-}
-
-for (const b of $$('[data-quien]')) {
-  b.addEventListener('click', async () => {
-    const nombre = b.dataset.quien;
-    const otro = estado.socios.find((s) => s.nombre === nombre && s.user_id !== estado.yo.user_id);
-    if (otro) { $('#quien-error').textContent = `${NOMBRE[nombre]} ya está elegido por el otro usuario.`; return; }
-    const { error } = await sb.from('socios').update({ nombre }).eq('user_id', estado.yo.user_id);
-    if (error) { $('#quien-error').textContent = error.message; return; }
-    estado.yo.nombre = nombre;
-    arrancarApp();
-  });
 }
 
 function arrancarApp() {
   mostrar('app');
-  $('#quien-actual').textContent = NOMBRE[estado.yo.nombre];
+  estado.editor = !!estado.yo.editor;
+  document.body.classList.toggle('solo-lectura', !estado.editor);
+  $('#cotizacion').readOnly = !estado.editor;
+  $('#quien-actual').textContent = `${NOMBRE[estado.yo.nombre]}${estado.editor ? '' : ' · solo lectura'}`;
+  marcarSeg($('#seg-filtro'), estado.filtro);
+  $('#orden').value = estado.orden;
   mostrarTema();
   cargarMes();
 }
@@ -154,11 +149,19 @@ async function cargarMes() {
     sb.from('meses').select('*').eq('periodo', p).maybeSingle(),
   ]);
   if (g.error) return fallo(g.error, 'cargar el mes');
+  const ids = g.data.map((x) => x.id);
+  const [a1, a2] = await Promise.all([
+    sb.from('adjuntos').select('*').eq('periodo', p).order('creado_en'),
+    ids.length ? sb.from('adjuntos').select('*').in('gasto_id', ids).order('creado_en') : { data: [] },
+  ]);
   if (iso(estado.periodo) !== p) return; // cambió de mes mientras cargaba
   estado.gastos = g.data;
   estado.mes = m.data || null;
+  estado.adjuntos = [...(a1.data || []), ...(a2.data || [])];
   dibujarMes();
 }
+const adjDeGasto = (id) => estado.adjuntos.filter((a) => a.gasto_id === id);
+const adjDelSaldo = () => estado.adjuntos.filter((a) => a.periodo === iso(estado.periodo));
 
 function dibujarMes() {
   const s = calcularSaldo(estado.gastos);
@@ -173,32 +176,67 @@ function dibujarMes() {
   let txt;
   if (!estado.gastos.length) txt = 'Todavía no hay gastos cargados este mes.';
   else if (!s.paga) txt = '<b>Están a mano.</b> Cada uno pagó la mitad.';
-  else txt = `<b>${NOMBRE[s.paga]}</b> le paga a <b>${NOMBRE[s.cobra]}</b> <b>${fmt(s.monto)}</b>`;
+  else if (saldado) txt = `<b>${NOMBRE[s.paga]}</b> le pagó a <b>${NOMBRE[s.cobra]}</b> <b>${fmt(s.monto)}</b>`;
+  else txt = `<b>${NOMBRE[s.paga]}</b> le debe a <b>${NOMBRE[s.cobra]}</b> <b>${fmt(s.monto)}</b>`;
   if (saldado) txt += `<small>✔ Saldado${estado.mes.saldado_en ? ` el ${fechaCorta(estado.mes.saldado_en)}` : ''}</small>`;
   $('#saldo-texto').innerHTML = txt;
   const btn = $('#btn-saldado');
-  btn.hidden = !estado.gastos.length;
+  btn.hidden = !estado.gastos.length || !estado.editor;
   btn.textContent = saldado ? 'Deshacer saldado' : 'Marcar saldado';
+  const adjS = adjDelSaldo();
+  $('#saldo-adj').hidden = !estado.gastos.length || (!estado.editor && !adjS.length);
+  dibujarAdjuntos($('#saldo-adj-zona'), adjS, estado.editor);
 
   const cot = estado.mes?.cotizacion_usd;
   const inp = $('#cotizacion');
   if (document.activeElement !== inp) inp.value = cot != null ? montoTexto(Number(cot)) : '';
 
   const lista = $('#lista');
+  $('#filtros').hidden = !estado.gastos.length;
   if (!estado.gastos.length) {
     const ant = nombreMes(sumarMeses(estado.periodo, -1));
     lista.innerHTML = `<div class="vacio">
       <p>No hay gastos en ${esc(nombreMes(estado.periodo))}.</p>
-      <button class="btn primario" id="btn-armar">Armar el mes con los fijos y las cuotas de ${esc(ant)}</button>
-      <p class="ayuda">Copia los gastos que se repiten y las cuotas que siguen (la cuota avanza sola). Después corregís los montos que cambiaron.</p>
+      ${estado.editor ? `<button class="btn primario" id="btn-armar">Armar el mes con los fijos y las cuotas de ${esc(ant)}</button>
+      <p class="ayuda">Copia los gastos que se repiten y las cuotas que siguen (la cuota avanza sola). Después corregís los montos que cambiaron.</p>` : ''}
     </div>`;
-    $('#btn-armar').addEventListener('click', armarMes);
+    $('#btn-armar')?.addEventListener('click', armarMes);
     return;
   }
 
-  // Sin grupo primero; después cada grupo en el orden en que aparece
+  // Filtro por quién pagó
+  let items = estado.gastos;
+  if (estado.filtro !== 'todos') items = items.filter((g) => g.pagado_por === estado.filtro);
+  const tot = items.reduce((a, g) => a + Number(g.monto), 0);
+  $('#filtro-total').textContent = estado.filtro === 'todos' ? '' : `${items.length} gasto${items.length === 1 ? '' : 's'} · ${fmt(tot)}`;
+  if (!items.length) { lista.innerHTML = `<p class="vacio">${NOMBRE[estado.filtro]} no pagó gastos este mes.</p>`; return; }
+
+  // Orden
+  const porPagador = (primero) => (a, b) => (a.pagado_por === b.pagado_por ? 0 : a.pagado_por === primero ? -1 : 1);
+  const ORDENES = {
+    gustavo: porPagador('gustavo'),
+    gabriel: porPagador('gabriel'),
+    monto: (a, b) => Number(b.monto) - Number(a.monto),
+    alfa: (a, b) => a.detalle.localeCompare(b.detalle, 'es'),
+  };
+  if (estado.orden !== 'carga') {
+    const lista2 = [...items].sort((a, b) => ORDENES[estado.orden](a, b) || a.orden - b.orden);
+    let html = '', ultimo = null;
+    for (const g of lista2) {
+      if ((estado.orden === 'gustavo' || estado.orden === 'gabriel') && g.pagado_por !== ultimo) {
+        ultimo = g.pagado_por;
+        const sub = lista2.filter((x) => x.pagado_por === ultimo).reduce((a, x) => a + Number(x.monto), 0);
+        html += `<div class="grupo"><span>Pagó ${NOMBRE[ultimo]}</span><span class="subtotal">${fmt(sub)}</span></div>`;
+      }
+      html += itemHTML(g);
+    }
+    lista.innerHTML = html;
+    return;
+  }
+
+  // Como se cargó: sin grupo primero; después cada grupo en el orden en que aparece
   const grupos = new Map();
-  for (const g of estado.gastos) {
+  for (const g of items) {
     const k = g.grupo || '';
     if (!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(g);
@@ -206,12 +244,12 @@ function dibujarMes() {
   const claves = [...grupos.keys()].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : 0));
   let html = '';
   for (const k of claves) {
-    const items = grupos.get(k);
+    const its = grupos.get(k);
     if (k) {
-      const sub = items.reduce((a, g) => a + Number(g.monto), 0);
+      const sub = its.reduce((a, g) => a + Number(g.monto), 0);
       html += `<div class="grupo"><span>${esc(k)}</span><span class="subtotal">${fmt(sub)}</span></div>`;
     }
-    html += items.map(itemHTML).join('');
+    html += its.map(itemHTML).join('');
   }
   lista.innerHTML = html;
 }
@@ -220,6 +258,8 @@ function itemHTML(g) {
   const chips = [];
   if (g.cuotas_total) chips.push(`<span class="chip ambar">cuota ${g.cuota_nro} de ${g.cuotas_total}</span>`);
   if (g.fijo) chips.push('<span class="chip">todos los meses</span>');
+  const nAdj = (estado.adjuntos || []).filter((a) => a.gasto_id === g.id).length;
+  if (nAdj) chips.push(`<span class="chip verde" title="Comprobantes adjuntos">📎 ${nAdj}</span>`);
   const usd = g.monto_usd != null ? `<small>${fmtUSD(Number(g.monto_usd))}</small>` : '';
   return `<div class="item" data-id="${g.id}">
     <span class="quien ${g.pagado_por}">${NOMBRE[g.pagado_por]}</span>
@@ -227,6 +267,14 @@ function itemHTML(g) {
     <div class="monto">${fmt(Number(g.monto))}${usd}</div>
   </div>`;
 }
+
+// Filtro y orden (se recuerdan en este equipo)
+$('#seg-filtro').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  estado.filtro = b.dataset.v; localStorage.setItem('filtro', estado.filtro);
+  marcarSeg($('#seg-filtro'), estado.filtro); dibujarMes();
+});
+$('#orden').addEventListener('change', (e) => { estado.orden = e.target.value; localStorage.setItem('orden', estado.orden); dibujarMes(); });
 
 $('#lista').addEventListener('click', (e) => {
   const it = e.target.closest('.item');
@@ -244,6 +292,7 @@ async function armarMes() {
 
 // Cotización del dólar del mes: recalcula los gastos en dólares
 $('#cotizacion').addEventListener('change', async (e) => {
+  if (!estado.editor) return;
   const cot = parseMonto(e.target.value);
   const p = iso(estado.periodo);
   const { error } = await sb.from('meses').upsert({ periodo: p, cotizacion_usd: cot, actualizado_en: new Date().toISOString() }, { onConflict: 'periodo' });
@@ -262,6 +311,7 @@ $('#cotizacion').addEventListener('change', async (e) => {
 
 // Saldado
 $('#btn-saldado').addEventListener('click', async () => {
+  if (!estado.editor) return;
   const p = iso(estado.periodo);
   let cambios;
   if (estado.mes?.saldado) {
@@ -322,8 +372,12 @@ function sugerencias() {
 
 async function editarGasto(g) {
   const nuevo = !g;
-  $('#dlg-titulo').textContent = nuevo ? `Nuevo gasto — ${nombreMes(estado.periodo)}` : 'Editar gasto';
-  $('#btn-borrar').hidden = nuevo;
+  const ver = !estado.editor;  // Gabriel: solo ve
+  $('#dlg-titulo').textContent = ver ? 'Gasto' : nuevo ? `Nuevo gasto — ${nombreMes(estado.periodo)}` : 'Editar gasto';
+  $('#btn-borrar').hidden = nuevo || ver;
+  $('#btn-guardar').hidden = ver;
+  $('#btn-cancelar').textContent = ver ? 'Cerrar' : 'Cancelar';
+  $('#campos-gasto').disabled = ver;
   form.reset();
   form.detalle.value = g?.detalle ?? '';
   form.grupo.value = g?.grupo ?? '';
@@ -340,6 +394,14 @@ async function editarGasto(g) {
   $('#dlg-autor').textContent = autor?.nombre ? `Cargado por ${NOMBRE[autor.nombre]}.` : '';
   sugerencias();
 
+  // Comprobantes del gasto (en uno nuevo quedan esperando hasta guardar)
+  const zona = $('#gasto-adj-zona');
+  estado.pendientes = [];
+  zona.destino = nuevo ? { pendiente: true } : { gastoId: g.id };
+  const adjG = nuevo ? [] : adjDeGasto(g.id);
+  $('#gasto-adj').hidden = ver && !adjG.length;
+  refrescarAdj(zona);
+
   // Al elegir un detalle conocido, completa con lo de la última vez
   form.detalle.onchange = () => {
     if (!nuevo) return;
@@ -355,9 +417,12 @@ async function editarGasto(g) {
 
   for (;;) {
     const r = await abrirDialogo(dlg);
-    if (r === 'cancelar') return;
+    if (r === 'cancelar' || ver) break;
     if (r === 'borrar') {
-      if (!confirm(`¿Borrar "${g.detalle}"?`)) continue;
+      const adj = adjDeGasto(g.id);
+      if (!confirm(`¿Borrar "${g.detalle}"${adj.length ? ` y sus ${adj.length} comprobantes` : ''}?`)) continue;
+      const rutas = adj.map((a) => a.ruta).filter(Boolean);
+      if (rutas.length) await sb.storage.from(BUCKET).remove(rutas);
       const { error } = await sb.from('gastos').delete().eq('id', g.id);
       if (error) return fallo(error, 'borrar');
       break;
@@ -380,20 +445,173 @@ async function editarGasto(g) {
     if ((datos.cuota_nro == null) !== (datos.cuotas_total == null)) { toast('Completá las dos casillas de cuotas, o ninguna.'); continue; }
     if (datos.cuota_nro && datos.cuota_nro > datos.cuotas_total) { toast('La cuota no puede ser mayor que el total de cuotas.'); continue; }
     if (datos.cuotas_total) datos.fijo = false;
-    let error;
     if (nuevo) {
       datos.periodo = iso(estado.periodo);
       datos.orden = Math.max(0, ...estado.gastos.map((x) => x.orden)) + 1;
-      ({ error } = await sb.from('gastos').insert(datos));
+      const { data, error } = await sb.from('gastos').insert(datos).select('id').single();
+      if (error) return fallo(error);
+      const pend = estado.pendientes; estado.pendientes = [];
+      const destino = { gastoId: data.id };
+      const archivos = pend.filter((x) => x.file).map((x) => x.file);
+      if (archivos.length) await subirArchivos(destino, archivos);
+      for (const x of pend.filter((y) => y.url)) await guardarEnlace(destino, x.url);
     } else {
-      ({ error } = await sb.from('gastos').update(datos).eq('id', g.id));
+      const { error } = await sb.from('gastos').update(datos).eq('id', g.id);
+      if (error) return fallo(error);
     }
-    if (error) return fallo(error);
     break;
   }
   estado.todos = null;
   cargarMes();
 }
+
+// ---------------------------------------------------------------- comprobantes
+const BUCKET = 'comprobantes';
+const TIPOS_OK = ['application/pdf', 'image/jpeg', 'image/png'];
+const MAX_BYTES = 10 * 1024 * 1024;
+const tamTexto = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const iconoAdj = (a) => (a.url && !a.ruta ? '🔗' : a.mime === 'application/pdf' ? '📄' : '🖼️');
+function tipoArchivo(f) {
+  if (TIPOS_OK.includes(f.type)) return f.type;
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  return { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' }[ext] || null;
+}
+
+// Lista de comprobantes + zona para soltar archivos / elegirlos / pegar un enlace
+function dibujarAdjuntos(cont, lista, editable) {
+  const items = lista.map((a) => `<li>
+      <button type="button" class="adj-ver" data-ver="${a.id}" title="${a.ruta || a.file ? 'Ver' : 'Abrir el enlace'}">${iconoAdj(a)} <span>${esc(a.nombre)}</span></button>
+      <small>${a.tamano ? tamTexto(a.tamano) : a.ruta || a.file ? '' : 'enlace'}${a.file ? ' · se sube al guardar' : ''}</small>
+      ${editable ? `<button type="button" class="adj-quitar" data-quitar="${a.id}" title="Quitar">✕</button>` : ''}
+    </li>`).join('');
+  cont.innerHTML = `${lista.length ? `<ul class="adj-lista">${items}</ul>` : editable ? '' : '<p class="ayuda izq">Sin comprobantes.</p>'}
+    ${editable ? `<div class="adj-soltar" data-soltar>
+        <span>Arrastrá acá un PDF, JPG o PNG, o</span>
+        <button type="button" class="btn chico" data-elegir>Elegir archivos…</button>
+        <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden data-archivo>
+      </div>
+      <div class="adj-enlace"><input type="url" inputmode="url" placeholder="o pegá un enlace (Drive, Mercado Pago…)" data-enlace autocomplete="off">
+        <button type="button" class="btn chico" data-agregar-enlace>Agregar</button></div>` : ''}`;
+}
+
+function listaDeZona(cont) {
+  const d = cont.destino;
+  if (d.pendiente) return estado.pendientes;
+  if (d.gastoId) return adjDeGasto(d.gastoId);
+  return adjDelSaldo();
+}
+function refrescarAdj(cont) { dibujarAdjuntos(cont, listaDeZona(cont), estado.editor); }
+
+async function subirArchivos(destino, files) {
+  let ok = 0;
+  for (const f of files) {
+    const mime = tipoArchivo(f);
+    if (!mime) { toast(`"${f.name}" no es PDF, JPG ni PNG.`); continue; }
+    if (f.size > MAX_BYTES) { toast(`"${f.name}" pesa más de 10 MB.`); continue; }
+    if (destino.pendiente) {
+      estado.pendientes.push({ id: `p${Date.now()}${Math.random()}`, nombre: f.name, file: f, mime, tamano: f.size });
+      ok++; continue;
+    }
+    if (destino.periodo) {
+      const m = await sb.from('meses').upsert({ periodo: destino.periodo }, { onConflict: 'periodo', ignoreDuplicates: true });
+      if (m.error) { fallo(m.error, 'guardar el comprobante'); return; }
+    }
+    const limpio = f.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').slice(-80);
+    const ruta = `${destino.gastoId ? `gastos/${destino.gastoId}` : `saldos/${destino.periodo}`}/${crypto.randomUUID()}-${limpio}`;
+    const up = await sb.storage.from(BUCKET).upload(ruta, f, { contentType: mime, upsert: false });
+    if (up.error) { fallo(up.error, `subir "${f.name}"`); continue; }
+    const fila = { nombre: f.name, ruta, mime, tamano: f.size, ...(destino.gastoId ? { gasto_id: destino.gastoId } : { periodo: destino.periodo }) };
+    const ins = await sb.from('adjuntos').insert(fila).select('*').single();
+    if (ins.error) { await sb.storage.from(BUCKET).remove([ruta]); fallo(ins.error, `guardar "${f.name}"`); continue; }
+    estado.adjuntos.push(ins.data); ok++;
+  }
+  return ok;
+}
+
+async function guardarEnlace(destino, url) {
+  if (destino.pendiente) { estado.pendientes.push({ id: `p${Date.now()}${Math.random()}`, nombre: url.replace(/^https?:\/\//, '').slice(0, 60), url, mime: 'enlace', tamano: 0 }); return true; }
+  if (destino.periodo) await sb.from('meses').upsert({ periodo: destino.periodo }, { onConflict: 'periodo', ignoreDuplicates: true });
+  const nombre = url.replace(/^https?:\/\//, '').slice(0, 60);
+  const fila = { nombre, url, mime: 'enlace', tamano: 0, ...(destino.gastoId ? { gasto_id: destino.gastoId } : { periodo: destino.periodo }) };
+  const ins = await sb.from('adjuntos').insert(fila).select('*').single();
+  if (ins.error) { fallo(ins.error, 'agregar el enlace'); return false; }
+  estado.adjuntos.push(ins.data);
+  return true;
+}
+
+async function verAdjunto(a) {
+  if (a.file) { window.open(URL.createObjectURL(a.file), '_blank'); return; }
+  if (!a.ruta) { window.open(a.url, '_blank', 'noopener'); return; }
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(a.ruta, 600);
+  if (error) { w?.close(); return fallo(error, 'abrir el comprobante'); }
+  if (w) w.location.href = data.signedUrl; else window.location.href = data.signedUrl;
+}
+
+async function quitarAdjunto(cont, a) {
+  if (cont.destino.pendiente) { estado.pendientes = estado.pendientes.filter((x) => x.id !== a.id); refrescarAdj(cont); return; }
+  if (!confirm(a.ruta ? `¿Borrar "${a.nombre}"? No se puede deshacer.` : `¿Quitar el enlace "${a.nombre}"?`)) return;
+  if (a.ruta) { const r = await sb.storage.from(BUCKET).remove([a.ruta]); if (r.error) return fallo(r.error, 'borrar'); }
+  const { error } = await sb.from('adjuntos').delete().eq('id', a.id);
+  if (error) return fallo(error, 'borrar');
+  estado.adjuntos = estado.adjuntos.filter((x) => x.id !== a.id);
+  refrescarAdj(cont);
+  if (!cont.destino.pendiente) dibujarListaSola();
+}
+function dibujarListaSola() { if (!dlg.open) dibujarMes(); }
+
+function activarZonaAdj(cont, soltarEn = cont) {
+  const buscar = (id) => listaDeZona(cont).find((x) => String(x.id) === id);
+  cont.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-ver],[data-quitar],[data-elegir],[data-agregar-enlace]');
+    if (!t) return;
+    if (t.dataset.ver) return verAdjunto(buscar(t.dataset.ver));
+    if (!estado.editor) return;
+    if (t.dataset.quitar) return quitarAdjunto(cont, buscar(t.dataset.quitar));
+    if ('elegir' in t.dataset) return cont.querySelector('[data-archivo]').click();
+    if ('agregarEnlace' in t.dataset) return agregarEnlaceDesde(cont);
+  });
+  cont.addEventListener('change', async (e) => {
+    if (!e.target.matches('[data-archivo]')) return;
+    const files = [...e.target.files]; e.target.value = '';
+    await soltarArchivos(cont, files);
+  });
+  cont.addEventListener('keydown', (e) => {
+    if (e.target.matches('[data-enlace]') && e.key === 'Enter') { e.preventDefault(); agregarEnlaceDesde(cont); }
+  });
+  soltarEn.addEventListener('dragover', (e) => {
+    if (!estado.editor || !e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault(); soltarEn.classList.add('encima');
+  });
+  soltarEn.addEventListener('dragleave', (e) => { if (!soltarEn.contains(e.relatedTarget)) soltarEn.classList.remove('encima'); });
+  soltarEn.addEventListener('drop', async (e) => {
+    soltarEn.classList.remove('encima');
+    if (!estado.editor || !e.dataTransfer?.files?.length) return;
+    e.preventDefault(); e.stopPropagation();
+    await soltarArchivos(cont, [...e.dataTransfer.files]);
+  });
+}
+async function soltarArchivos(cont, files) {
+  if (!files.length) return;
+  if (!cont.destino.pendiente) toast(files.length === 1 ? 'Subiendo…' : `Subiendo ${files.length} archivos…`);
+  const n = await subirArchivos(cont.destino, files);
+  refrescarAdj(cont);
+  if (n && !cont.destino.pendiente) { toast(n === 1 ? 'Comprobante guardado.' : `${n} comprobantes guardados.`); dibujarListaSola(); }
+}
+async function agregarEnlaceDesde(cont) {
+  const inp = cont.querySelector('[data-enlace]');
+  const url = inp.value.trim();
+  if (!url) return;
+  if (!/^https?:\/\/\S+$/i.test(url)) return toast('Eso no parece un enlace: tiene que empezar con https://');
+  if (await guardarEnlace(cont.destino, url)) { inp.value = ''; refrescarAdj(cont); dibujarListaSola(); }
+}
+// El navegador no debe abrir el archivo si se suelta fuera de una zona
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+activarZonaAdj($('#gasto-adj-zona'), $('#gasto-adj'));
+$('#saldo-adj-zona').destino = { get periodo() { return iso(estado.periodo); } };
+activarZonaAdj($('#saldo-adj-zona'), $('#saldo'));
 $('#btn-agregar').addEventListener('click', () => editarGasto(null));
 
 // ---------------------------------------------------------------- historial y búsqueda
@@ -542,15 +760,6 @@ menu.addEventListener('click', async (e) => {
   if (a === 'excel-mes') { if (estado.tab !== 'mes') cambiarTab('mes'); descargarMes(); }
   if (a === 'excel-todo') descargarTodo();
   if (a === 'tema') { const t = localStorage.getItem('tema') || 'auto'; aplicarTema(TEMAS[(TEMAS.indexOf(t) + 1) % 3]); }
-  if (a === 'quien') {
-    const nuevo = OTRO[estado.yo.nombre];
-    if (!confirm(`¿Cambiar a ${NOMBRE[nuevo]}? Solo cambia quién aparece por defecto al cargar un gasto.`)) return;
-    const otro = estado.socios.find((s) => s.nombre === nuevo && s.user_id !== estado.yo.user_id);
-    if (otro) return toast(`${NOMBRE[nuevo]} ya es el otro usuario.`);
-    const { error } = await sb.from('socios').update({ nombre: nuevo }).eq('user_id', estado.yo.user_id);
-    if (error) return fallo(error);
-    estado.yo.nombre = nuevo; $('#quien-actual').textContent = NOMBRE[nuevo];
-  }
   if (a === 'salir') salir();
 });
 

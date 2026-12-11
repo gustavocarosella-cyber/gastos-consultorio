@@ -182,3 +182,39 @@ dialog h2 { margin: 0; font-size: 18px; }
   padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: 90%; }
 
 @media (max-width: 420px) { .item { gap: 8px; padding: 10px; } .item .monto { font-size: 15px; } .quien { padding: 3px 6px; } }
+
+/* ---------- v2: solo lectura, filtros, comprobantes ---------- */
+body.solo-lectura .solo-editor { display: none !important; }
+body.solo-lectura #cotizacion { background: transparent; border-color: transparent; }
+.menu-info { padding: 8px 12px 4px; font-size: 13px; color: var(--gris); border-top: 1px solid var(--borde); margin-top: 4px; }
+fieldset.campos { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
+fieldset.campos:disabled input, fieldset.campos:disabled .segmentado { opacity: .85; }
+fieldset.campos:disabled .segmentado button:not(.activo) { display: none; }
+
+.saldo { display: block; }
+.saldo-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.saldo-adj { margin-top: 10px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--gris) 40%, transparent); }
+.saldo.encima, .gasto-adj.encima { outline: 3px dashed var(--azul); outline-offset: 2px; }
+.adj-titulo { font-size: 12px; color: var(--gris); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 6px; }
+.adj-lista { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.adj-lista li { display: flex; align-items: center; gap: 8px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.adj-ver { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--azul); font: inherit; font-size: 14px; cursor: pointer; padding: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adj-ver span { text-decoration: underline; }
+.adj-lista small { color: var(--gris); font-size: 12px; white-space: nowrap; }
+.adj-quitar { background: none; border: 0; color: var(--gris); cursor: pointer; font-size: 15px; padding: 2px 6px; border-radius: 6px; }
+.adj-quitar:hover { color: var(--rojo); background: var(--rojo-claro); }
+.adj-soltar { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; border: 2px dashed var(--borde);
+  border-radius: 10px; padding: 12px; font-size: 13px; color: var(--gris); background: var(--fondo); }
+.adj-enlace { display: flex; gap: 6px; margin-top: 6px; }
+.adj-enlace input { padding: 7px 9px; font-size: 14px; }
+.btn.chico { padding: 6px 12px; font-size: 13px; border-radius: 8px; white-space: nowrap; }
+.gasto-adj { border-top: 1px solid var(--borde); padding-top: 10px; border-radius: 4px; }
+
+.filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.filtros .segmentado button { padding: 6px 12px; font-size: 14px; }
+.filtro-total { font-size: 13px; color: var(--gris); font-variant-numeric: tabular-nums; }
+label.orden { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--gris); }
+label.orden select { width: auto; padding: 6px 8px; font-size: 14px; }
+#seg-filtro button[data-v="gustavo"].activo { color: var(--gus); }
+#seg-filtro button[data-v="gabriel"].activo { color: var(--gab); }

@@ -18,7 +18,7 @@
       document.documentElement.dataset.tema = oscuro ? 'oscuro' : 'claro';
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
 
@@ -33,21 +33,10 @@
     </form>
   </section>
 
-  <!-- ============ ¿QUIÉN SOS? ============ -->
-  <section id="vista-quien" class="login" hidden>
-    <div class="tarjeta">
-      <h1>¿Quién sos?</h1>
-      <p class="ayuda izq">Se pregunta una sola vez. Sirve para que, al cargar un gasto, ya aparezcas como quien lo pagó.</p>
-      <button class="btn primario" data-quien="gustavo">Soy Gustavo</button>
-      <button class="btn primario" data-quien="gabriel">Soy Gabriel</button>
-      <p class="error" id="quien-error"></p>
-    </div>
-  </section>
-
   <section id="vista-sin-permiso" class="login" hidden>
     <div class="tarjeta">
       <h1>Sin acceso</h1>
-      <p>Este usuario no es uno de los dos socios del consultorio.</p>
+      <p>Este usuario no tiene acceso a los gastos del consultorio.</p>
       <button class="btn" id="btn-salir-2">Salir</button>
     </div>
   </section>
@@ -71,7 +60,7 @@
         <button role="menuitem" data-accion="excel-mes">Descargar este mes en Excel</button>
         <button role="menuitem" data-accion="excel-todo">Descargar todo en Excel (una hoja por mes)</button>
         <button role="menuitem" data-accion="tema">Tema: <span id="tema-actual">automático</span></button>
-        <button role="menuitem" data-accion="quien">Cambiar quién soy (<span id="quien-actual"></span>)</button>
+        <div class="menu-info">Usuario: <span id="quien-actual"></span></div>
         <button role="menuitem" data-accion="salir">Salir</button>
       </div>
     </header>
@@ -86,8 +75,14 @@
         </div>
 
         <div class="saldo" id="saldo">
-          <div class="saldo-texto" id="saldo-texto">—</div>
-          <button class="btn" id="btn-saldado">Marcar saldado</button>
+          <div class="saldo-fila">
+            <div class="saldo-texto" id="saldo-texto">—</div>
+            <button class="btn" id="btn-saldado">Marcar saldado</button>
+          </div>
+          <div class="saldo-adj" id="saldo-adj" hidden>
+            <div class="adj-titulo">Comprobantes del saldado</div>
+            <div id="saldo-adj-zona"></div>
+          </div>
         </div>
 
         <div class="acciones">
@@ -95,7 +90,26 @@
             <input id="cotizacion" inputmode="decimal" placeholder="—">
           </label>
           <span class="flex"></span>
-          <button class="btn primario" id="btn-agregar">+ Agregar gasto</button>
+          <button class="btn primario solo-editor" id="btn-agregar">+ Agregar gasto</button>
+        </div>
+
+        <div class="filtros" id="filtros">
+          <div class="segmentado" id="seg-filtro" role="group" aria-label="Mostrar">
+            <button type="button" data-v="todos">Todos</button>
+            <button type="button" data-v="gustavo">Gustavo</button>
+            <button type="button" data-v="gabriel">Gabriel</button>
+          </div>
+          <span class="filtro-total" id="filtro-total"></span>
+          <span class="flex"></span>
+          <label class="orden">Ordenar
+            <select id="orden">
+              <option value="carga">Como se cargó</option>
+              <option value="gustavo">Gustavo primero</option>
+              <option value="gabriel">Gabriel primero</option>
+              <option value="monto">Monto (mayor primero)</option>
+              <option value="alfa">Alfabético</option>
+            </select>
+          </label>
         </div>
 
         <div id="lista" class="lista"></div>
@@ -131,6 +145,7 @@
   <dialog id="dlg-gasto">
     <form method="dialog" id="form-gasto">
       <h2 id="dlg-titulo">Gasto</h2>
+      <fieldset id="campos-gasto" class="campos">
       <label>Detalle <input name="detalle" required autocomplete="off" list="sugerencias-detalle"></label>
       <datalist id="sugerencias-detalle"></datalist>
       <div class="campo">
@@ -159,11 +174,16 @@
       <label>Grupo (opcional) <input name="grupo" list="sugerencias-grupo" autocomplete="off" placeholder="Ej: Control de acceso"></label>
       <datalist id="sugerencias-grupo"></datalist>
       <label class="check"><input type="checkbox" name="fijo"> Se repite todos los meses</label>
-      <p class="ayuda izq">Los gastos que se repiten y las cuotas que siguen se copian solos al armar el mes siguiente.</p>
+      <p class="ayuda izq solo-editor">Los gastos que se repiten y las cuotas que siguen se copian solos al armar el mes siguiente.</p>
+      </fieldset>
+      <div class="gasto-adj" id="gasto-adj">
+        <div class="adj-titulo">Comprobantes (factura, foto, transferencia)</div>
+        <div id="gasto-adj-zona"></div>
+      </div>
       <p class="ayuda izq" id="dlg-autor"></p>
       <div class="botones">
-        <button class="btn primario" value="ok">Guardar</button>
-        <button class="btn" value="cancelar" formnovalidate>Cancelar</button>
+        <button class="btn primario" value="ok" id="btn-guardar">Guardar</button>
+        <button class="btn" value="cancelar" formnovalidate id="btn-cancelar">Cancelar</button>
         <span class="flex"></span>
         <button class="btn peligro" value="borrar" id="btn-borrar" formnovalidate>Borrar</button>
       </div>
@@ -184,6 +204,6 @@
   </dialog>
 
   <div class="toast" id="toast" hidden></div>
-  <script type="module" src="app.js?v=1"></script>
+  <script type="module" src="app.js?v=2"></script>
 </body>
 </html>

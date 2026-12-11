@@ -13,12 +13,15 @@ Funciona en PC y celular, se instala como app y los datos viven en Supabase, com
 - **Historial:** todos los meses con lo que pagó cada uno, el saldo y si está saldado, con totales por año.
 - **Buscar:** busca en todos los meses (por ejemplo "internet" o "toner") y suma lo encontrado.
 - **Excel:** descarga el mes, o todo (una hoja por mes, con el mismo formato de la planilla original).
-- Lo que carga uno lo ve el otro al volver a abrir la app.
+- **Filtrar y ordenar:** ver solo lo que pagó Gustavo o Gabriel (con su subtotal) y ordenar por quién pagó, monto o nombre.
+- **Comprobantes:** cada gasto y cada saldado pueden llevar archivos PDF, JPG o PNG (arrastrándolos o con "Elegir archivos…") o enlaces.
+- **Permisos:** Gustavo carga y modifica todo; Gabriel ve todo (gastos, saldos y comprobantes) pero no puede cambiar nada.
 
 ## Seguridad
 
 - Solo pueden entrar usuarios creados a mano en Supabase.
 - Además, solo los **dos primeros usuarios** que se crean quedan como socios. Cualquier otro usuario no ve nada.
+- Quién puede modificar lo dice la columna `editor` de la tabla `socios` (se cambia a mano en Supabase).
 - La clave de `config.js` es pública a propósito: no da acceso a nada sin usuario y contraseña. **Nunca** pongas en la app la *secret key* ni la *service_role key*.
 
 ## Puesta en marcha (una sola vez)
@@ -50,4 +53,5 @@ manifest.json, sw.js  instalación como app y funcionamiento sin conexión
 icons/                íconos
 lib/                  ExcelJS (se carga solo al descargar)
 supabase/schema.sql   tablas, seguridad (RLS) y función generar_mes
+supabase/v2_*.sql     solo lectura para Gabriel y comprobantes (bucket "comprobantes")
 ```
