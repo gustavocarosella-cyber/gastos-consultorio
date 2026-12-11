@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gastos Consultorio</title>
+  <meta name="theme-color" content="#0f5c5c">
+  <meta name="application-name" content="Gastos Consultorio">
+  <meta name="apple-mobile-web-app-title" content="Gastos Cons">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <script>
+    (function () {
+      var p = 'auto';
+      try { p = localStorage.getItem('tema') || 'auto'; } catch (e) {}
+      var oscuro = p === 'oscuro' || (p === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.tema = oscuro ? 'oscuro' : 'claro';
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+
+  <!-- ============ LOGIN ============ -->
+  <section id="vista-login" class="login" hidden>
+    <form id="form-login" class="tarjeta">
+      <h1>Gastos Consultorio</h1>
+      <label>Email <input name="email" type="email" autocomplete="username" required></label>
+      <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primario" type="submit">Entrar</button>
+      <p class="error" id="login-error"></p>
+    </form>
+  </section>
+
+  <!-- ============ ¿QUIÉN SOS? ============ -->
+  <section id="vista-quien" class="login" hidden>
+    <div class="tarjeta">
+      <h1>¿Quién sos?</h1>
+      <p class="ayuda izq">Se pregunta una sola vez. Sirve para que, al cargar un gasto, ya aparezcas como quien lo pagó.</p>
+      <button class="btn primario" data-quien="gustavo">Soy Gustavo</button>
+      <button class="btn primario" data-quien="gabriel">Soy Gabriel</button>
+      <p class="error" id="quien-error"></p>
+    </div>
+  </section>
+
+  <section id="vista-sin-permiso" class="login" hidden>
+    <div class="tarjeta">
+      <h1>Sin acceso</h1>
+      <p>Este usuario no es uno de los dos socios del consultorio.</p>
+      <button class="btn" id="btn-salir-2">Salir</button>
+    </div>
+  </section>
+
+  <!-- ============ APP ============ -->
+  <div id="vista-app" hidden>
+    <header class="barra">
+      <div class="lado izq">
+        <button class="icono-chico" id="btn-menu" aria-label="Más opciones" aria-haspopup="menu" aria-expanded="false">⋮</button>
+      </div>
+      <div class="nav-mes">
+        <button class="icono" data-mes="-1" aria-label="Mes anterior">‹</button>
+        <h1 id="titulo-mes">—</h1>
+        <button class="icono" data-mes="1" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="lado der">
+        <button class="descargar solo-pc" id="btn-excel-barra" title="Descargar en Excel">⬇ Excel</button>
+      </div>
+      <div class="menu" id="menu" role="menu" hidden>
+        <button role="menuitem" data-accion="hoy">Ir al mes actual</button>
+        <button role="menuitem" data-accion="excel-mes">Descargar este mes en Excel</button>
+        <button role="menuitem" data-accion="excel-todo">Descargar todo en Excel (una hoja por mes)</button>
+        <button role="menuitem" data-accion="tema">Tema: <span id="tema-actual">automático</span></button>
+        <button role="menuitem" data-accion="quien">Cambiar quién soy (<span id="quien-actual"></span>)</button>
+        <button role="menuitem" data-accion="salir">Salir</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- ===== Pestaña MES ===== -->
+      <section id="tab-mes">
+        <div class="resumen">
+          <div class="dato"><span>Pagó Gustavo</span><strong id="r-gustavo">—</strong></div>
+          <div class="dato"><span>Pagó Gabriel</span><strong id="r-gabriel">—</strong></div>
+          <div class="dato"><span>Total del mes</span><strong id="r-total">—</strong><small class="nota" id="r-mitad"></small></div>
+        </div>
+
+        <div class="saldo" id="saldo">
+          <div class="saldo-texto" id="saldo-texto">—</div>
+          <button class="btn" id="btn-saldado">Marcar saldado</button>
+        </div>
+
+        <div class="acciones">
+          <label class="cotiz" title="Se usa para los gastos en dólares de este mes">Dólar del mes $
+            <input id="cotizacion" inputmode="decimal" placeholder="—">
+          </label>
+          <span class="flex"></span>
+          <button class="btn primario" id="btn-agregar">+ Agregar gasto</button>
+        </div>
+
+        <div id="lista" class="lista"></div>
+      </section>
+
+      <!-- ===== Pestaña HISTORIAL ===== -->
+      <section id="tab-historial" hidden>
+        <div class="resumen dos" id="hist-resumen"></div>
+        <div class="tabla-scroll">
+          <table class="tabla" id="tabla-historial">
+            <thead><tr><th>Mes</th><th>Gustavo</th><th>Gabriel</th><th>Total</th><th>Saldo</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ===== Pestaña BUSCAR ===== -->
+      <section id="tab-buscar" hidden>
+        <input id="buscar" type="search" placeholder="Buscar en todos los meses (ej: internet, aire, toner)">
+        <div class="resumen dos" id="buscar-resumen"></div>
+        <div id="buscar-lista" class="lista"></div>
+      </section>
+    </main>
+
+    <nav class="pestanas">
+      <button data-tab="mes" class="activa">📋<span>Mes</span></button>
+      <button data-tab="historial">📊<span>Historial</span></button>
+      <button data-tab="buscar">🔎<span>Buscar</span></button>
+    </nav>
+  </div>
+
+  <!-- ============ DIÁLOGO GASTO ============ -->
+  <dialog id="dlg-gasto">
+    <form method="dialog" id="form-gasto">
+      <h2 id="dlg-titulo">Gasto</h2>
+      <label>Detalle <input name="detalle" required autocomplete="off" list="sugerencias-detalle"></label>
+      <datalist id="sugerencias-detalle"></datalist>
+      <div class="campo">
+        <span class="etiqueta">Lo pagó</span>
+        <div class="segmentado grande" id="seg-pagador">
+          <button type="button" data-v="gustavo">Gustavo</button>
+          <button type="button" data-v="gabriel">Gabriel</button>
+        </div>
+      </div>
+      <div class="campo">
+        <span class="etiqueta">Moneda</span>
+        <div class="segmentado" id="seg-moneda">
+          <button type="button" data-v="ars">Pesos</button>
+          <button type="button" data-v="usd">Dólares</button>
+        </div>
+      </div>
+      <div class="fila">
+        <label id="lbl-usd" hidden>Monto en US$ <input name="monto_usd" inputmode="decimal" autocomplete="off"></label>
+        <label id="lbl-ars">Monto en $ <input name="monto" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <p class="ayuda izq" id="usd-ayuda" hidden></p>
+      <div class="fila">
+        <label>Cuota nº <input name="cuota_nro" inputmode="numeric" placeholder="—" autocomplete="off"></label>
+        <label>de <input name="cuotas_total" inputmode="numeric" placeholder="—" autocomplete="off"></label>
+      </div>
+      <label>Grupo (opcional) <input name="grupo" list="sugerencias-grupo" autocomplete="off" placeholder="Ej: Control de acceso"></label>
+      <datalist id="sugerencias-grupo"></datalist>
+      <label class="check"><input type="checkbox" name="fijo"> Se repite todos los meses</label>
+      <p class="ayuda izq">Los gastos que se repiten y las cuotas que siguen se copian solos al armar el mes siguiente.</p>
+      <p class="ayuda izq" id="dlg-autor"></p>
+      <div class="botones">
+        <button class="btn primario" value="ok">Guardar</button>
+        <button class="btn" value="cancelar" formnovalidate>Cancelar</button>
+        <span class="flex"></span>
+        <button class="btn peligro" value="borrar" id="btn-borrar" formnovalidate>Borrar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ DIÁLOGO SALDADO ============ -->
+  <dialog id="dlg-saldado">
+    <form method="dialog">
+      <h2>Saldar el mes</h2>
+      <p id="saldado-texto"></p>
+      <label>Fecha <input name="fecha" type="date" required></label>
+      <div class="botones">
+        <button class="btn primario" value="ok">Marcar saldado</button>
+        <button class="btn" value="cancelar" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="app.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+Librería incluida para exportar a Excel (se carga solo al descargar):
+
+- ExcelJS 4.4.0 — MIT — https://github.com/exceljs/exceljs
