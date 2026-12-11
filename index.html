@@ -18,7 +18,7 @@
       document.documentElement.dataset.tema = oscuro ? 'oscuro' : 'claro';
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 
@@ -60,7 +60,7 @@
         <button role="menuitem" data-accion="excel-mes">Descargar este mes en Excel</button>
         <button role="menuitem" data-accion="excel-todo">Descargar todo en Excel (una hoja por mes)</button>
         <button role="menuitem" data-accion="tema">Tema: <span id="tema-actual">automático</span></button>
-        <div class="menu-info">Usuario: <span id="quien-actual"></span></div>
+        <div class="menu-info">Usuario: <span id="quien-actual"></span><br>Gastos Consultorio · versión <span id="version"></span></div>
         <button role="menuitem" data-accion="salir">Salir</button>
       </div>
     </header>
@@ -89,6 +89,7 @@
           <label class="cotiz" title="Se usa para los gastos en dólares de este mes">Dólar del mes $
             <input id="cotizacion" inputmode="decimal" placeholder="—">
           </label>
+          <small class="cot-info" id="cot-info"></small>
           <span class="flex"></span>
           <button class="btn primario solo-editor" id="btn-agregar">+ Agregar gasto</button>
         </div>
@@ -204,6 +205,6 @@
   </dialog>
 
   <div class="toast" id="toast" hidden></div>
-  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>

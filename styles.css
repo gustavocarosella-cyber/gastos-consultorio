@@ -218,3 +218,7 @@ label.orden { display: flex; align-items: center; gap: 6px; font-size: 13px; col
 label.orden select { width: auto; padding: 6px 8px; font-size: 14px; }
 #seg-filtro button[data-v="gustavo"].activo { color: var(--gus); }
 #seg-filtro button[data-v="gabriel"].activo { color: var(--gab); }
+
+/* v3: dólar oficial */
+.cot-info { font-size: 12px; color: var(--gris); }
+button.link { background: none; border: 0; padding: 0; color: var(--azul); text-decoration: underline; font: inherit; cursor: pointer; }

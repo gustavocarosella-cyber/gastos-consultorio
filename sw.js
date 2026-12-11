@@ -1,6 +1,6 @@
 // Service worker: la app abre aunque no haya señal (muestra la última versión guardada).
 // Siempre pide la versión más nueva al servidor, así nunca queda una mezcla de archivos viejos y nuevos.
-const CACHE = 'gastos-cons-v2';
+const CACHE = 'gastos-cons-v3';
 const ARCHIVOS = ['./', './index.html', './styles.css', './app.js', './exportar.js', './config.js', './manifest.json', './icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

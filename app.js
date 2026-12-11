@@ -1,5 +1,5 @@
 // Gastos del consultorio — PWA v1
-const VERSION = '2'; // subir junto con ?v= de index.html y CACHE de sw.js
+const VERSION = '3'; // subir junto con ?v= de index.html y CACHE de sw.js
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { excelMes, excelTodo } from './exportar.js';
@@ -134,6 +134,7 @@ function arrancarApp() {
   document.body.classList.toggle('solo-lectura', !estado.editor);
   $('#cotizacion').readOnly = !estado.editor;
   $('#quien-actual').textContent = `${NOMBRE[estado.yo.nombre]}${estado.editor ? '' : ' · solo lectura'}`;
+  $('#version').textContent = VERSION;
   marcarSeg($('#seg-filtro'), estado.filtro);
   $('#orden').value = estado.orden;
   mostrarTema();
@@ -159,6 +160,7 @@ async function cargarMes() {
   estado.mes = m.data || null;
   estado.adjuntos = [...(a1.data || []), ...(a2.data || [])];
   dibujarMes();
+  ajustarCotizacion();
 }
 const adjDeGasto = (id) => estado.adjuntos.filter((a) => a.gasto_id === id);
 const adjDelSaldo = () => estado.adjuntos.filter((a) => a.periodo === iso(estado.periodo));
@@ -190,6 +192,7 @@ function dibujarMes() {
   const cot = estado.mes?.cotizacion_usd;
   const inp = $('#cotizacion');
   if (document.activeElement !== inp) inp.value = cot != null ? montoTexto(Number(cot)) : '';
+  dibujarInfoDolar();
 
   const lista = $('#lista');
   $('#filtros').hidden = !estado.gastos.length;
@@ -260,7 +263,7 @@ function itemHTML(g) {
   if (g.fijo) chips.push('<span class="chip">todos los meses</span>');
   const nAdj = (estado.adjuntos || []).filter((a) => a.gasto_id === g.id).length;
   if (nAdj) chips.push(`<span class="chip verde" title="Comprobantes adjuntos">📎 ${nAdj}</span>`);
-  const usd = g.monto_usd != null ? `<small>${fmtUSD(Number(g.monto_usd))}</small>` : '';
+  const usd = g.monto_usd != null ? `<small title="Se suma solo el monto en pesos">${fmtUSD(Number(g.monto_usd))} × ${fmt(redondear(Number(g.monto) / Number(g.monto_usd)))}</small>` : '';
   return `<div class="item" data-id="${g.id}">
     <span class="quien ${g.pagado_por}">${NOMBRE[g.pagado_por]}</span>
     <div class="info"><div class="nombre">${esc(g.detalle)}</div>${chips.length ? `<div class="sub">${chips.join('')}</div>` : ''}</div>
@@ -295,8 +298,14 @@ $('#cotizacion').addEventListener('change', async (e) => {
   if (!estado.editor) return;
   const cot = parseMonto(e.target.value);
   const p = iso(estado.periodo);
-  const { error } = await sb.from('meses').upsert({ periodo: p, cotizacion_usd: cot, actualizado_en: new Date().toISOString() }, { onConflict: 'periodo' });
+  const { error } = await sb.from('meses').upsert({ periodo: p, cotizacion_usd: cot, cotizacion_auto: false, cotizacion_cerrada: false, cotizacion_fecha: null, actualizado_en: new Date().toISOString() }, { onConflict: 'periodo' });
   if (error) return fallo(error);
+  await recalcularUSD(cot);
+  estado.todos = null;
+  cargarMes();
+});
+
+async function recalcularUSD(cot) {
   if (cot != null) {
     const enUSD = estado.gastos.filter((g) => g.monto_usd != null);
     for (const g of enUSD) {
@@ -305,8 +314,76 @@ $('#cotizacion').addEventListener('change', async (e) => {
     }
     if (enUSD.length) toast(`Dólar a ${fmt(cot)}: se recalcularon ${enUSD.length} gastos en dólares.`);
   }
-  estado.todos = null;
-  cargarMes();
+}
+
+// ---------------------------------------------------------------- dólar oficial automático
+// Dólar oficial (Banco Nación, venta). Mes en curso: el del día. Mes terminado: el del último
+// día hábil del mes, y queda fijo. Un mes saldado o con el dólar cargado a mano no se toca.
+const API_HOY = 'https://dolarapi.com/v1/dolares/oficial';
+const API_HIST = 'https://api.argentinadatos.com/v1/cotizaciones/dolares/oficial';
+let cacheHoy = null, cacheHist = null;
+async function dolarHoy() {
+  if (cacheHoy && Date.now() - cacheHoy.t < 10 * 60000) return cacheHoy.v;
+  const r = await fetch(API_HOY, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`dólar de hoy: ${r.status}`);
+  const d = await r.json();
+  const v = { venta: Number(d.venta), fecha: String(d.fechaActualizacion || '').slice(0, 10) || iso(new Date()) };
+  cacheHoy = { t: Date.now(), v };
+  return v;
+}
+async function dolarAl(fechaISO) {
+  if (!cacheHist) {
+    const r = await fetch(API_HIST);
+    if (!r.ok) throw new Error(`historial del dólar: ${r.status}`);
+    cacheHist = (await r.json()).map((x) => ({ venta: Number(x.venta), fecha: String(x.fecha).slice(0, 10).replace(/\//g, '-') }))
+      .filter((x) => x.venta > 0).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  }
+  let res = null;
+  for (const x of cacheHist) { if (x.fecha <= fechaISO) res = x; else break; }
+  return res;
+}
+const ultimoDia = (p) => new Date(p.getFullYear(), p.getMonth() + 1, 0);
+
+let ajustando = false;
+async function ajustarCotizacion() {
+  if (!estado.editor || ajustando) return;
+  const m = estado.mes;
+  if (m?.saldado || m?.cotizacion_auto === false || m?.cotizacion_cerrada) return;
+  if (!estado.gastos.some((g) => g.monto_usd != null)) return;
+  const p = estado.periodo, pISO = iso(p);
+  const terminado = iso(new Date()) > iso(ultimoDia(p));
+  ajustando = true;
+  try {
+    const v = terminado ? await dolarAl(iso(ultimoDia(p))) : await dolarHoy();
+    if (!v || !v.venta || iso(estado.periodo) !== pISO) return;
+    if (Number(m?.cotizacion_usd) === v.venta && !!m?.cotizacion_cerrada === terminado && m?.cotizacion_fecha === v.fecha) return;
+    const { error } = await sb.from('meses').upsert({ periodo: pISO, cotizacion_usd: v.venta, cotizacion_fecha: v.fecha,
+      cotizacion_auto: true, cotizacion_cerrada: terminado, actualizado_en: new Date().toISOString() }, { onConflict: 'periodo' });
+    if (error) return fallo(error, 'guardar el dólar del mes');
+    if (Number(m?.cotizacion_usd) !== v.venta) await recalcularUSD(v.venta);
+    estado.todos = null;
+    await cargarMes();
+  } catch (e) {
+    console.warn('dólar oficial', e);
+    $('#cot-info').textContent = 'No se pudo consultar el dólar oficial; podés cargarlo a mano.';
+  } finally { ajustando = false; }
+}
+
+function dibujarInfoDolar() {
+  const m = estado.mes, el = $('#cot-info');
+  if (!m || m.cotizacion_usd == null) { el.innerHTML = estado.editor ? 'Oficial BNA (venta): se toma solo cuando hay gastos en dólares.' : ''; return; }
+  if (m.cotizacion_auto === false) {
+    el.innerHTML = `Cargado a mano${estado.editor && !m.saldado ? ' · <button type="button" class="link" id="btn-usar-oficial">usar el oficial</button>' : ''}`;
+  } else {
+    el.textContent = `Oficial BNA (venta) del ${fechaCorta(m.cotizacion_fecha)}${m.cotizacion_cerrada ? ' · fijo para este mes' : ' · se actualiza hasta fin de mes'}`;
+  }
+}
+$('#cot-info').addEventListener('click', async (e) => {
+  if (!e.target.closest('#btn-usar-oficial') || !estado.editor) return;
+  const { error } = await sb.from('meses').update({ cotizacion_auto: true, cotizacion_cerrada: false }).eq('periodo', iso(estado.periodo));
+  if (error) return fallo(error);
+  estado.mes.cotizacion_auto = true; estado.mes.cotizacion_cerrada = false; estado.mes.cotizacion_fecha = null;
+  ajustarCotizacion();
 });
 
 // Saldado
