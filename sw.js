@@ -1,7 +1,7 @@
 // Service worker: la app abre aunque no haya señal (muestra la última versión guardada).
 // Siempre pide la versión más nueva al servidor, así nunca queda una mezcla de archivos viejos y nuevos.
-const CACHE = 'gastos-cons-v7';
-const ARCHIVOS = ['./', './index.html', './styles.css', './app.js', './exportar.js', './config.js', './manifest.json', './icons/icon-192.png'];
+const CACHE = 'gastos-cons-v8';
+const ARCHIVOS = ['./', './index.html', './styles.css', './app.js', './exportar.js', './config.js', './manifest.json', './icons/c-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
