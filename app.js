@@ -1,5 +1,5 @@
 // Gastos del consultorio — PWA v1
-const VERSION = '8'; // subir junto con ?v= de index.html y CACHE de sw.js
+const VERSION = '9'; // subir junto con ?v= de index.html y CACHE de sw.js
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { excelMes, excelTodo } from './exportar.js';
@@ -250,7 +250,7 @@ function dibujarMes() {
     const its = grupos.get(k);
     if (k) {
       const sub = its.reduce((a, g) => a + Number(g.monto), 0);
-      html += `<div class="grupo"><span>${esc(k)}</span><span class="subtotal">${fmt(sub)}</span></div>`;
+      html += `<div class="grupo${estado.editor ? ' editable' : ''}" data-grupo="${esc(k)}"${estado.editor ? ' title="Tocá para renombrar o quitar este grupo"' : ''}><span>${esc(k)}${estado.editor ? ' <span class="lapiz">✎</span>' : ''}</span><span class="subtotal">${fmt(sub)}</span></div>`;
     }
     html += its.map(itemHTML).join('');
   }
@@ -299,6 +299,8 @@ $('#seg-filtro').addEventListener('click', (e) => {
 $('#orden').addEventListener('change', (e) => { estado.orden = e.target.value; localStorage.setItem('orden', estado.orden); dibujarMes(); });
 
 $('#lista').addEventListener('click', (e) => {
+  const gr = e.target.closest('.grupo[data-grupo]');
+  if (gr && estado.editor) { abrirGrupos(gr.dataset.grupo); return; }
   const it = e.target.closest('.item');
   if (it) editarGasto(estado.gastos.find((g) => g.id === it.dataset.id));
 });
@@ -710,6 +712,78 @@ $('#saldo-adj-zona').destino = { get periodo() { return iso(estado.periodo); } }
 activarZonaAdj($('#saldo-adj-zona'), $('#saldo'));
 $('#btn-agregar').addEventListener('click', () => editarGasto(null));
 
+// ---------------------------------------------------------------- grupos
+const dlgGrupos = $('#dlg-grupos');
+let alcanceGrupos = 'todos';
+$('#seg-alcance').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  alcanceGrupos = b.dataset.v; marcarSeg($('#seg-alcance'), alcanceGrupos); dibujarGrupos();
+});
+
+async function abrirGrupos(foco) {
+  if (!estado.editor) return;
+  try { await traerTodos(); } catch (e) { return fallo(e, 'cargar los grupos'); }
+  $('#alcance-mes').textContent = `Solo ${nombreMes(estado.periodo)}`;
+  alcanceGrupos = 'todos';
+  marcarSeg($('#seg-alcance'), alcanceGrupos);
+  dlgGrupos.foco = foco || null;
+  dibujarGrupos();
+  if (!dlgGrupos.open) dlgGrupos.showModal();
+  if (foco) dlgGrupos.querySelector(`[data-g="${CSS.escape(foco)}"]`)?.scrollIntoView({ block: 'center' });
+}
+
+function gastosDelAlcance() {
+  const todos = estado.todos || [];
+  return alcanceGrupos === 'mes' ? todos.filter((g) => g.periodo === iso(estado.periodo)) : todos;
+}
+
+function dibujarGrupos() {
+  const info = new Map();
+  for (const g of gastosDelAlcance()) {
+    if (!g.grupo) continue;
+    const x = info.get(g.grupo) || { n: 0, meses: new Set(), total: 0 };
+    x.n++; x.meses.add(g.periodo); x.total += Number(g.monto);
+    info.set(g.grupo, x);
+  }
+  const nombres = [...info.keys()].sort((a, b) => a.localeCompare(b, 'es'));
+  $('#grupos-lista').innerHTML = nombres.length ? nombres.map((k) => {
+    const x = info.get(k);
+    const det = alcanceGrupos === 'mes' ? `${x.n} gasto${x.n === 1 ? '' : 's'} · ${fmt(x.total)}`
+      : `${x.n} gasto${x.n === 1 ? '' : 's'} en ${x.meses.size} mes${x.meses.size === 1 ? '' : 'es'}`;
+    return `<div class="grupo-fila${k === dlgGrupos.foco ? ' foco' : ''}" data-g="${esc(k)}">
+        <div class="info"><div class="nombre">${esc(k)}</div><div class="sub">${det}</div></div>
+        <button type="button" class="btn chico" data-renombrar>Renombrar</button>
+        <button type="button" class="btn chico peligro" data-quitar-grupo>Quitar</button>
+      </div>`;
+  }).join('') : `<p class="vacio">No hay grupos ${alcanceGrupos === 'mes' ? 'en este mes' : 'todavía'}.</p>`;
+}
+
+$('#grupos-lista').addEventListener('click', async (e) => {
+  const fila = e.target.closest('.grupo-fila'); if (!fila) return;
+  const viejo = fila.dataset.g;
+  const soloMes = alcanceGrupos === 'mes';
+  const donde = soloMes ? `en ${nombreMes(estado.periodo)}` : 'en todos los meses';
+  let nuevo;
+  if (e.target.closest('[data-renombrar]')) {
+    const r = prompt(`Nuevo nombre para "${viejo}" (${donde}):`, viejo);
+    if (r == null) return;
+    nuevo = r.trim().replace(/\s+/g, ' ');
+    if (!nuevo || nuevo === viejo) return;
+  } else if (e.target.closest('[data-quitar-grupo]')) {
+    if (!confirm(`¿Quitar el grupo "${viejo}" ${donde}?\nLos gastos no se borran: pasan a la lista sin grupo.`)) return;
+    nuevo = null;
+  } else return;
+  let q = sb.from('gastos').update({ grupo: nuevo, actualizado_en: new Date().toISOString() }).eq('grupo', viejo);
+  if (soloMes) q = q.eq('periodo', iso(estado.periodo));
+  const { error } = await q;
+  if (error) return fallo(error);
+  for (const g of estado.todos || []) if (g.grupo === viejo && (!soloMes || g.periodo === iso(estado.periodo))) g.grupo = nuevo;
+  toast(nuevo ? `Grupo renombrado a "${nuevo}".` : `Grupo "${viejo}" quitado.`);
+  dlgGrupos.foco = nuevo;
+  dibujarGrupos();
+  cargarMes();
+});
+
 // ---------------------------------------------------------------- historial y búsqueda
 async function traerTodos() {
   if (estado.todos) return estado.todos;
@@ -855,6 +929,7 @@ menu.addEventListener('click', async (e) => {
   if (a === 'hoy') { estado.periodo = primerDia(new Date()); cambiarTab('mes'); }
   if (a === 'excel-mes') { if (estado.tab !== 'mes') cambiarTab('mes'); descargarMes(); }
   if (a === 'excel-todo') descargarTodo();
+  if (a === 'grupos') abrirGrupos();
   if (a === 'tema') { const t = localStorage.getItem('tema') || 'auto'; aplicarTema(TEMAS[(TEMAS.indexOf(t) + 1) % 3]); }
   if (a === 'salir') salir();
 });

@@ -234,3 +234,15 @@ button.link { background: none; border: 0; padding: 0; color: var(--azul); text-
   .item .monto { grid-row: 1; grid-column: 2; justify-self: end; }
   .item .info { grid-row: 2; grid-column: 1 / -1; }
 }
+
+/* v9: gestionar grupos */
+.grupo.editable { cursor: pointer; border-radius: 6px; padding: 2px 4px; margin-left: 0; }
+.grupo.editable:hover { background: var(--azul-claro); color: var(--azul); }
+.grupo .lapiz { font-size: 12px; opacity: .6; }
+.grupos-lista { display: grid; gap: 6px; max-height: 50vh; overflow: auto; }
+.grupo-fila { display: flex; align-items: center; gap: 8px; border: 1px solid var(--borde); border-radius: 10px; padding: 8px 10px; }
+.grupo-fila.foco { border-color: var(--azul); background: var(--azul-claro); }
+.grupo-fila .info { flex: 1; min-width: 0; }
+.grupo-fila .nombre { font-weight: 600; overflow-wrap: anywhere; }
+.grupo-fila .sub { font-size: 12px; color: var(--gris); }
+.btn.chico.peligro { color: var(--rojo); border-color: var(--borde); background: var(--tarjeta); padding: 6px 12px; }

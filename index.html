@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0f5c5c">
   <meta name="application-name" content="Gastos Consultorio">
   <meta name="apple-mobile-web-app-title" content="Gastos Cons">
-  <link rel="manifest" href="manifest.json?v=8">
+  <link rel="manifest" href="manifest.json?v=9">
   <link rel="icon" href="icons/c-192.png">
   <link rel="apple-touch-icon" href="icons/c-192.png">
   <script>
@@ -18,7 +18,7 @@
       document.documentElement.dataset.tema = oscuro ? 'oscuro' : 'claro';
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 
@@ -59,6 +59,7 @@
         <button role="menuitem" data-accion="hoy">Ir al mes actual</button>
         <button role="menuitem" data-accion="excel-mes">Descargar este mes en Excel</button>
         <button role="menuitem" data-accion="excel-todo">Descargar todo en Excel (una hoja por mes)</button>
+        <button role="menuitem" data-accion="grupos" class="solo-editor">Gestionar grupos</button>
         <button role="menuitem" data-accion="tema">Tema: <span id="tema-actual">automático</span></button>
         <div class="menu-info">Usuario: <span id="quien-actual"></span><br>Gastos Consultorio · versión <span id="version"></span></div>
         <button role="menuitem" data-accion="salir">Salir</button>
@@ -195,6 +196,25 @@
     </form>
   </dialog>
 
+  <!-- ============ DIÁLOGO GRUPOS ============ -->
+  <dialog id="dlg-grupos">
+    <form method="dialog">
+      <h2>Grupos</h2>
+      <div class="campo">
+        <span class="etiqueta">Los cambios se aplican en</span>
+        <div class="segmentado" id="seg-alcance">
+          <button type="button" data-v="todos">Todos los meses</button>
+          <button type="button" data-v="mes" id="alcance-mes">Solo este mes</button>
+        </div>
+      </div>
+      <div id="grupos-lista" class="grupos-lista"></div>
+      <p class="ayuda izq">Para crear un grupo, escribí un nombre nuevo en el campo "Grupo" de un gasto. Si renombrás un grupo con el nombre de otro que ya existe, los dos se juntan.</p>
+      <div class="botones">
+        <button class="btn" value="cancelar" formnovalidate>Cerrar</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- ============ DIÁLOGO SALDADO ============ -->
   <dialog id="dlg-saldado">
     <form method="dialog">
@@ -209,6 +229,6 @@
   </dialog>
 
   <div class="toast" id="toast" hidden></div>
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>
