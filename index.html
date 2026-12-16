@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0f5c5c">
   <meta name="application-name" content="Gastos Consultorio">
   <meta name="apple-mobile-web-app-title" content="Gastos Cons">
-  <link rel="manifest" href="manifest.json?v=9">
+  <link rel="manifest" href="manifest.json?v=10">
   <link rel="icon" href="icons/c-192.png">
   <link rel="apple-touch-icon" href="icons/c-192.png">
   <script>
@@ -18,7 +18,7 @@
       document.documentElement.dataset.tema = oscuro ? 'oscuro' : 'claro';
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 
@@ -78,9 +78,12 @@
         <div class="saldo" id="saldo">
           <div class="saldo-fila">
             <div class="saldo-texto" id="saldo-texto">—</div>
-            <button class="btn" id="btn-saldado">Marcar saldado</button>
+            <div class="saldo-botones">
+              <button class="btn" id="btn-saldado">Marcar saldado</button>
+              <button class="btn btn-clip" id="btn-adj-saldo" type="button" title="Adjuntar comprobantes del saldado" aria-expanded="false">📎<span id="adj-saldo-n"></span></button>
+            </div>
           </div>
-          <div class="saldo-adj" id="saldo-adj" hidden>
+          <div class="saldo-adj cerrado" id="saldo-adj" hidden>
             <div class="adj-titulo">Comprobantes del saldado</div>
             <div id="saldo-adj-zona"></div>
           </div>
@@ -229,6 +232,6 @@
   </dialog>
 
   <div class="toast" id="toast" hidden></div>
-  <script type="module" src="app.js?v=9"></script>
+  <script type="module" src="app.js?v=10"></script>
 </body>
 </html>

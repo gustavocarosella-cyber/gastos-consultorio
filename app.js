@@ -1,5 +1,5 @@
 // Gastos del consultorio — PWA v1
-const VERSION = '9'; // subir junto con ?v= de index.html y CACHE de sw.js
+const VERSION = '10'; // subir junto con ?v= de index.html y CACHE de sw.js
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { excelMes, excelTodo } from './exportar.js';
@@ -113,6 +113,7 @@ async function salir() { await sb.auth.signOut(); location.reload(); }
 $('#btn-salir-2').addEventListener('click', salir);
 
 let iniciado = false;
+let adjSaldoAbierto = false; // v10: zona de comprobantes del saldado plegada por defecto
 sb.auth.onAuthStateChange((_ev, sesion) => {
   if (!sesion) { iniciado = false; mostrar('login'); return; }
   if (!iniciado) { iniciado = true; setTimeout(entrar, 0); }
@@ -145,6 +146,7 @@ function arrancarApp() {
 async function cargarMes() {
   const p = iso(estado.periodo);
   $('#titulo-mes').textContent = nombreMes(estado.periodo);
+  adjSaldoAbierto = false;
   const [g, m] = await Promise.all([
     sb.from('gastos').select('*').eq('periodo', p).order('orden').order('creado_en'),
     sb.from('meses').select('*').eq('periodo', p).maybeSingle(),
@@ -186,7 +188,14 @@ function dibujarMes() {
   btn.hidden = !estado.gastos.length || !estado.editor;
   btn.textContent = saldado ? 'Deshacer saldado' : 'Marcar saldado';
   const adjS = adjDelSaldo();
-  $('#saldo-adj').hidden = !estado.gastos.length || (!estado.editor && !adjS.length);
+  const abierto = estado.editor && adjSaldoAbierto;
+  $('#saldo-adj').classList.toggle('cerrado', !abierto);
+  $('#saldo-adj').hidden = !estado.gastos.length || (!abierto && !adjS.length);
+  const clip = $('#btn-adj-saldo');
+  clip.hidden = !estado.gastos.length || !estado.editor;
+  clip.classList.toggle('activo', abierto);
+  clip.setAttribute('aria-expanded', String(abierto));
+  $('#adj-saldo-n').textContent = adjS.length ? ` ${adjS.length}` : '';
   dibujarAdjuntos($('#saldo-adj-zona'), adjS, estado.editor);
 
   const cot = estado.mes?.cotizacion_usd;
@@ -708,6 +717,11 @@ window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
 
 activarZonaAdj($('#gasto-adj-zona'), $('#gasto-adj'));
+$('#btn-adj-saldo').addEventListener('click', () => {
+  adjSaldoAbierto = !adjSaldoAbierto;
+  dibujarMes();
+  if (adjSaldoAbierto) $('#saldo-adj').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
 $('#saldo-adj-zona').destino = { get periodo() { return iso(estado.periodo); } };
 activarZonaAdj($('#saldo-adj-zona'), $('#saldo'));
 $('#btn-agregar').addEventListener('click', () => editarGasto(null));
